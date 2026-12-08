@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<title>スプライトシートエディタ</title>
+<meta name="claude:search" content="スプライトシートを読み込み、縦横の枚数でセルに分割して、指定したセルだけ保存・差し替えできる編集ツール。連番PNG(ZIP)や番号付きレイヤーのPSDで保存・読込でき、鉛筆・消しゴム・スポイト・カラーサークル・ナビゲーター付き。スプライトシートエディタ、ピクセルアート、アニメーション素材向け。">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script src="https://cdn.jsdelivr.net/npm/ag-psd@28.2.1/dist/bundle.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+:root{--bg:#f1f1f4;--pn:#fff;--bd:#cfcfd8;--tx:#222;--ac:#3b6cf6;--st:#e4e4ea;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#1d1d22;--pn:#2a2a31;--bd:#44444e;--tx:#e8e8ee;--ac:#6c92ff;--st:#383840}}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--tx);font:13px/1.4 system-ui,"Hiragino Sans","Noto Sans JP",sans-serif;display:flex;flex-direction:column;overflow:hidden}
+#top{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 8px;background:var(--pn);border-bottom:1px solid var(--bd)}
+button,input,select{font:inherit;color:var(--tx);background:var(--st);border:1px solid var(--bd);border-radius:5px;padding:3px 8px}
+button{cursor:pointer}button:hover{border-color:var(--ac)}button.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+input[type=number]{width:54px}input[type=range]{padding:0;width:100%}
+#main{flex:1;display:flex;min-height:0}
+#tools{display:flex;flex-direction:column;gap:4px;padding:6px;background:var(--pn);border-right:1px solid var(--bd)}
+#tools button{width:42px;padding:6px 0;text-align:center}
+#stage{flex:1;position:relative;overflow:hidden;touch-action:none;cursor:crosshair;background:repeating-conic-gradient(#8885 0 25%,#0000 0 50%) 0 0/16px 16px,var(--bg)}
+#sheet{position:absolute;left:0;top:0;transform-origin:0 0;image-rendering:pixelated;background:repeating-conic-gradient(#bbb 0 25%,#fff 0 50%) 0 0/8px 8px;box-shadow:0 0 0 1px #0006}
+#ov{position:absolute;inset:0;pointer-events:none}
+#hint{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;font-size:16px;opacity:.6;pointer-events:none;padding:20px}
+#side{width:224px;overflow:auto;padding:8px;background:var(--pn);border-left:1px solid var(--bd);display:flex;flex-direction:column;gap:8px}
+#side h4{margin:0 0 3px;font-size:12px;opacity:.7}
+.row{display:flex;gap:4px;flex-wrap:wrap;align-items:center}
+canvas.pv{border:1px solid var(--bd);display:block;max-width:100%;background:repeating-conic-gradient(#bbb 0 25%,#fff 0 50%) 0 0/8px 8px}
+#nav{cursor:pointer;width:100%}
+#st{font-size:12px;opacity:.8;margin-left:auto}
+#drop{outline:3px dashed var(--ac);outline-offset:-6px}
+@media(max-width:640px){#side{width:170px}}
+/* pro look */
+:root,:root:not([data-theme=light]){--bg:#17181b;--pn:#232529;--bd:#34363c;--tx:#d5d8de;--ac:#5b9bff;--st:#2e3036;color-scheme:dark}
+body{font-family:"Inter","Segoe UI","Hiragino Sans","Noto Sans JP",system-ui,sans-serif;font-size:12.5px;letter-spacing:.01em;background:#17181b}
+#top{background:linear-gradient(#2b2d32,#222428);border-bottom:1px solid #000;box-shadow:0 1px 0 #ffffff12 inset,0 2px 10px #0007;gap:6px;padding:7px 12px;position:relative;z-index:2}
+#top label{color:#aab0bb;display:inline-flex;align-items:center;gap:4px}
+button,input,select{background:#2e3036;border:1px solid #3d4048;border-radius:6px;padding:4px 10px;transition:background .12s,border-color .12s,box-shadow .12s}
+button:hover{background:#393c44;border-color:#5b9bff99}button:active{transform:translateY(1px)}
+button.on{background:linear-gradient(#6aa5ff,#4a86f0);border-color:#8bb8ff;color:#fff;box-shadow:0 0 12px #5b9bff55}
+input[type=number],input[type=text]{background:#141518;box-shadow:inset 0 1px 3px #000a;text-align:center;padding:4px 4px}
+input:focus-visible,button:focus-visible{outline:2px solid #5b9bff99;outline-offset:1px}
+input[type=checkbox]{accent-color:#5b9bff;width:14px;height:14px;padding:0;margin:0 4px 0 0}
+.sep{width:1px;height:22px;background:#3c3f47;margin:0 5px}
+.logo{display:flex;align-items:center;gap:8px;font-weight:700;letter-spacing:.14em;font-size:11.5px;color:#fff;margin-right:2px}
+.logo i{width:18px;height:18px;border-radius:5px;background:conic-gradient(from 200deg,#5b9bff,#c26bff,#ff6b8a,#5b9bff);display:block;box-shadow:0 0 10px #8b6bff66}
+#tools{background:#1d1f23;border-right:1px solid #000;box-shadow:1px 0 0 #34363c;padding:8px 6px;gap:3px}
+#tools button{width:46px;height:46px;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:9.5px;line-height:1.1;color:#b6bcc8;background:transparent;border-color:transparent;border-radius:9px;flex:none}
+#tools button svg.ic{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#tools button:hover{background:#2d3036;color:#fff}
+#tools button.on{background:linear-gradient(#6aa5ff,#4a86f0);color:#fff;box-shadow:0 0 12px #5b9bff44}
+#stage{background:radial-gradient(ellipse at 50% 40%,#2b2d33 0%,#131417 100%)}
+#sheet{box-shadow:0 0 0 1px #000c,0 12px 44px #000d}
+#hint{color:#9aa3b5;opacity:1;font-size:15px;line-height:2}
+#side{width:224px;background:#1d1f23;border-left:1px solid #000;box-shadow:-1px 0 0 #34363c;padding:8px;gap:8px;overflow-y:auto}
+@media(max-width:640px){#side{width:170px}}
+#side>div{flex:none;padding:0 0 8px;border-bottom:1px solid #33363c}
+#side>div:last-child{border-bottom:0;padding-bottom:0}
+#side h4{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:0 0 3px;font-size:10.5px;font-weight:700;letter-spacing:.12em;color:#8d94a3;opacity:1}
+#side h4 label{letter-spacing:0;font-weight:400}
+canvas.pv{border:1px solid #3a3d44;border-radius:6px}
+#wheel{border-radius:50%;box-shadow:0 0 0 3px #17181b,0 0 0 4px #3d4048}
+input[type=range]{-webkit-appearance:none;appearance:none;height:16px;background:transparent;border:0;padding:0;box-shadow:none}
+input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:#3d4048}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:#eef2fa;border:2px solid #5b9bff;margin-top:-5px;box-shadow:0 1px 3px #000a}
+input[type=range]::-moz-range-track{height:4px;border-radius:2px;background:#3d4048}
+input[type=range]::-moz-range-thumb{width:10px;height:10px;border-radius:50%;background:#eef2fa;border:2px solid #5b9bff}
+#st{background:#141518;border:1px solid #34363c;border-radius:999px;padding:3px 12px;color:#9fb4d9;font-size:11.5px;max-width:40vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-thumb{background:#3a3d44;border-radius:5px;border:2px solid #1d1f23}::-webkit-scrollbar-track{background:transparent}
+</style></head>
+<body>
+<div id="top">
+ <label>横<input id="cols" type="number" min="1" max="64" value="4"></label>
+ <label>縦<input id="rows" type="number" min="1" max="64" value="4"></label>
+ <button id="open">シート読込</button>
+ <label>セル<input id="cw" type="number" min="1" value="64">×<input id="ch" type="number" min="1" value="64"></label>
+ <button id="blank">新規</button>
+ <button id="sv">PNG保存</button>
+ <button id="svzip">連番PNG(ZIP)保存</button><label title="ON: PSDを1区画サイズ(例:1024を2×2なら512)で保存/読込。各コマが同じ位置に重なった番号付きレイヤーになります。ZIPは常に1区画サイズの連番PNG"><input type="checkbox" id="anim">1区画サイズ(PSD)</label>
+ <button id="svpsd">PSD保存</button>
+ <button id="ldfiles">ZIP/PSD/連番PNG読込</button>
+ <span id="st">画像をドロップ</span>
+</div>
+<div id="main">
+ <div id="tools">
+  <button data-t="select" title="セル選択 (V)">▦<br>選択</button>
+  <button data-t="pen" title="エンピツ (B)">✏️<br>鉛筆</button>
+  <button data-t="eraser" title="消しゴム (E)">⌫<br>消し</button>
+  <button data-t="picker" title="スポイト (I / Alt+クリック)">💧<br>スポイト</button>
+  <button data-t="bucket" title="バケツ (G)">🪣<br>バケツ</button><button data-t="line" title="直線 (L)">╱<br>直線</button><button data-t="rect" title="四角 (U) Shift=正方形">▭<br>四角</button><button data-t="ellipse" title="円 (C) Shift=正円">◯<br>円</button><button data-t="hand" title="手のひら (H / Space)">✋<br>移動</button>
+  <button id="onion" title="オニオンスキン (O): 前=赤 / 後=青"><svg width="28" height="20" viewBox="0 0 28 20"><circle cx="10" cy="10" r="7.5" fill="#ff2a2a" fill-opacity=".55"/><circle cx="17" cy="10" r="7.5" fill="#2a6bff" fill-opacity=".55"/></svg><br>前後</button><button id="undo" title="Ctrl+Z">↶</button><button id="redo" title="Ctrl+Y">↷</button>
+ </div>
+ <div id="stage"><canvas id="sheet" width="0" height="0"></canvas><canvas id="ov"></canvas><div id="hint">スプライトシート画像をここにドラッグ＆ドロップ<br>（PSD・ZIP・連番PNGもOK）</div></div>
+ <div id="side">
+  <div><h4>ナビゲーター</h4><canvas id="nav" class="pv" width="200" height="120"></canvas>
+   <div class="row" style="flex-wrap:nowrap;gap:3px"><button id="z1" style="padding:3px 6px">1:1</button><button id="zo" style="padding:3px 8px">−</button><input id="zr" type="range" min="-4" max="6" step="0.05" value="0" style="flex:1;width:30px;min-width:30px"><button id="zi" style="padding:3px 8px">＋</button><button id="fit" style="padding:3px 6px">全体</button></div></div>
+  <div><canvas id="wheel" width="140" height="140" style="cursor:crosshair;display:block;margin:auto"></canvas>
+   <div class="row"><span>明</span><input id="val" type="range" min="0" max="100" value="0" style="flex:1;width:80px"><input id="hexin" type="text" style="width:70px" value="#000000"></div></div>
+  <div><h4>ブラシ <span id="sz"></span></h4><input id="size" type="range" min="1" max="64" value="2"></div>
+  <div><h4>選択セル <span id="cell"></span></h4>
+   <div class="row"><button id="csave">保存</button><button id="cload">差替読込</button><button id="cc">コピー</button><button id="cp">貼付</button><button id="fh">左右反転</button><button id="fv">上下反転</button><button id="cl">クリア</button><button id="xf" title="選択セルの絵を拡大縮小・移動 (Enter=確定 / Esc=取消)">拡大縮小</button><span id="xfb" style="display:none"><button id="xok">確定</button><button id="xno">取消</button></span><label style="font-size:12px"><input type="checkbox" id="smooth">補間</label></div>
+   <div class="row" style="margin-top:4px"><button id="prev">◀</button><button id="next">▶</button><span style="opacity:.7">(, / . キー)</span></div></div>
+  <div><h4>アニメプレビュー <label style="font-weight:normal">fps<input id="fps" type="number" value="8" min="1" max="60" style="width:46px"></label></h4><canvas id="pv" class="pv" width="96" height="96"></canvas></div>
+ </div>
+</div>
+<input id="f1" type="file" accept="image/*" hidden>
+<input id="f2" type="file" accept=".psd,.zip,image/png,image/*" multiple hidden>
+<input id="f3" type="file" accept="image/*" hidden>
+<script>
+const $=id=>document.getElementById(id),sheet=$('sheet'),sc=sheet.getContext('2d',{willReadFrequently:true}),ov=$('ov'),oc=ov.getContext('2d'),stage=$('stage');
+const S={cols:4,rows:4,sel:0,tool:'pen',size:2,zoom:1,ox:0,oy:0,h:0,s:0,v:0,color:'#000000'};
+let U=[],R=[],clip=null,spaceDown=false;
+const has=()=>sheet.width>0,pad=n=>String(n).padStart(3,'0');
+const st=t=>$('st').textContent=t;
+function cellRect(i){const W=sheet.width,H=sheet.height,c=i%S.cols,r=Math.floor(i/S.cols);const x0=Math.round(c*W/S.cols),x1=Math.round((c+1)*W/S.cols),y0=Math.round(r*H/S.rows),y1=Math.round((r+1)*H/S.rows);return{x:x0,y:y0,w:x1-x0,h:y1-y0}}
+function cellCanvas(i){const r=cellRect(i),c=document.createElement('canvas');c.width=r.w;c.height=r.h;c.getContext('2d').drawImage(sheet,r.x,r.y,r.w,r.h,0,0,r.w,r.h);return c}
+const total=()=>S.cols*S.rows;
+/* view */
+let pend=false;function refresh(){if(pend)return;pend=true;requestAnimationFrame(()=>{pend=false;draw()})}
+function draw(){sheet.style.transform=`translate(${S.ox}px,${S.oy}px) scale(${S.zoom})`;
+ const w=stage.clientWidth,h=stage.clientHeight;if(ov.width!==w||ov.height!==h){ov.width=w;ov.height=h}
+ oc.clearRect(0,0,w,h);$('hint').style.display=has()?'none':'flex';
+ if(has()){const W=sheet.width,H=sheet.height;oc.lineWidth=1;oc.strokeStyle='rgba(120,170,255,.5)';oc.beginPath();
+  for(let c=0;c<=S.cols;c++){const x=Math.round(S.ox+Math.round(c*W/S.cols)*S.zoom)+.5;oc.moveTo(x,S.oy);oc.lineTo(x,S.oy+H*S.zoom)}
+  for(let r=0;r<=S.rows;r++){const y=Math.round(S.oy+Math.round(r*H/S.rows)*S.zoom)+.5;oc.moveTo(S.ox,y);oc.lineTo(S.ox+W*S.zoom,y)}
+  oc.stroke();const q=cellRect(S.sel),qx=S.ox+q.x*S.zoom,qy=S.oy+q.y*S.zoom,qw=q.w*S.zoom,qh=q.h*S.zoom;
+  oc.beginPath();oc.rect(S.ox,S.oy,W*S.zoom,H*S.zoom);oc.rect(qx,qy,qw,qh);oc.fillStyle='rgba(200,200,205,.6)';oc.fill('evenodd');
+  drawOnion(qx,qy);oc.strokeStyle='#fc0';oc.lineWidth=2;oc.strokeRect(qx,qy,qw,qh);drawT();
+  $('cell').textContent=`${S.sel+1}/${total()} (${q.w}×${q.h})`}
+ drawNav();$('zr').value=Math.log2(S.zoom)}
+function drawNav(){const n=$('nav'),c=n.getContext('2d');c.clearRect(0,0,n.width,n.height);if(!has())return;
+ const k=Math.min(n.width/sheet.width,n.height/sheet.height),w=sheet.width*k,h=sheet.height*k;c.imageSmoothingEnabled=false;c.drawImage(sheet,0,0,w,h);
+ c.strokeStyle='#5b9bff';c.lineWidth=2;c.strokeRect(-S.ox/S.zoom*k,-S.oy/S.zoom*k,stage.clientWidth/S.zoom*k,stage.clientHeight/S.zoom*k)}
+function fit(){if(!has())return;const w=stage.clientWidth,h=stage.clientHeight;S.zoom=Math.min(w/sheet.width,h/sheet.height)*.92;S.ox=(w-sheet.width*S.zoom)/2;S.oy=(h-sheet.height*S.zoom)/2;refresh()}
+function zoomAt(f,cx,cy){const nz=Math.max(.05,Math.min(64,S.zoom*f)),k=nz/S.zoom;S.ox=cx-(cx-S.ox)*k;S.oy=cy-(cy-S.oy)*k;S.zoom=nz;refresh()}
+const mid=()=>[stage.clientWidth/2,stage.clientHeight/2];
+$('zi').onclick=()=>zoomAt(1.25,...mid());$('zo').onclick=()=>zoomAt(.8,...mid());$('fit').onclick=fit;$('z1').onclick=()=>zoomAt(1/S.zoom,...mid());
+$('zr').oninput=e=>zoomAt(2**e.target.value/S.zoom,...mid());
+stage.addEventListener('wheel',e=>{e.preventDefault();const r=stage.getBoundingClientRect();zoomAt(Math.pow(1.0015,-e.deltaY),e.clientX-r.left,e.clientY-r.top)},{passive:false});
+addEventListener('resize',refresh);
+const nav=$('nav');function navMove(e){if(!has())return;const r=nav.getBoundingClientRect(),k=Math.min(nav.width/sheet.width,nav.height/sheet.height),sx=(e.clientX-r.left)*nav.width/r.width/k,sy=(e.clientY-r.top)*nav.height/r.height/k;S.ox=stage.clientWidth/2-sx*S.zoom;S.oy=stage.clientHeight/2-sy*S.zoom;refresh()}
+nav.onpointerdown=e=>{nav.setPointerCapture(e.pointerId);navMove(e);nav.onpointermove=navMove};nav.onpointerup=()=>nav.onpointermove=null;
+/* undo */
+function snap(i){const r=cellRect(i);return{i,r,d:sc.getImageData(r.x,r.y,r.w,r.h)}}
+function pushU(i){ver++;U.push(snap(i));if(U.length>80)U.shift();R=[]}
+function undo(){if(T)commitT();ver++;const s=U.pop();if(!s)return;R.push(snap(s.i));sc.putImageData(s.d,s.r.x,s.r.y);refresh()}
+function redo(){if(T)commitT();ver++;const s=R.pop();if(!s)return;U.push(snap(s.i));sc.putImageData(s.d,s.r.x,s.r.y);refresh()}
+$('undo').onclick=undo;$('redo').onclick=redo;
+/* color */
+function hsv2rgb(h,s,v){const f=n=>{const k=(n+h/60)%6;return v-v*s*Math.max(0,Math.min(k,4-k,1))};return[f(5),f(3),f(1)].map(x=>Math.round(x*255))}
+function rgb2hsv(r,g,b){r/=255;g/=255;b/=255;const m=Math.max(r,g,b),d=m-Math.min(r,g,b);let h=0;if(d){h=m==r?((g-b)/d)%6:m==g?(b-r)/d+2:(r-g)/d+4;h*=60;if(h<0)h+=360}return[h,m?d/m:0,m]}
+const hx=a=>'#'+a.map(x=>x.toString(16).padStart(2,'0')).join('');
+function setColor(c,fromHSV){if(!fromHSV){const a=[1,3,5].map(i=>parseInt(c.slice(i,i+2),16));[S.h,S.s,S.v]=rgb2hsv(...a);$('val').value=Math.round(S.v*100)}else c=hx(hsv2rgb(S.h,S.s,S.v));S.color=c;const q=[1,3,5].map(i=>parseInt(c.slice(i,i+2),16));$('hexin').style.background=c;$('hexin').style.color=(q[0]*299+q[1]*587+q[2]*114)/1000>140?'#000':'#fff';$('hexin').value=c;drawWheel();if(window.renderPal)renderPal()}
+function drawWheel(){const w=$('wheel'),c=w.getContext('2d'),n=w.width,r=n/2-3,img=c.createImageData(n,n);
+ for(let y=0;y<n;y++)for(let x=0;x<n;x++){const dx=x-n/2,dy=y-n/2,d=Math.hypot(dx,dy);if(d>r)continue;const h=(Math.atan2(dy,dx)*180/Math.PI+360)%360,[R,G,B]=hsv2rgb(h,d/r,S.v),p=(y*n+x)*4;img.data.set([R,G,B,255],p)}
+ c.clearRect(0,0,n,n);c.putImageData(img,0,0);const a=S.h*Math.PI/180,mx=n/2+Math.cos(a)*S.s*r,my=n/2+Math.sin(a)*S.s*r;c.beginPath();c.arc(mx,my,6,0,7);c.strokeStyle='#000';c.lineWidth=3;c.stroke();c.strokeStyle='#fff';c.lineWidth=1.5;c.stroke()}
+function wheelPick(e){const w=$('wheel'),b=w.getBoundingClientRect(),n=w.width,x=(e.clientX-b.left)*n/b.width-n/2,y=(e.clientY-b.top)*n/b.height-n/2,r=n/2-3;S.h=(Math.atan2(y,x)*180/Math.PI+360)%360;S.s=Math.min(1,Math.hypot(x,y)/r);if(S.v==0){S.v=1;$('val').value=100}setColor(0,1)}
+$('wheel').onpointerdown=e=>{e.target.setPointerCapture(e.pointerId);wheelPick(e);e.target.onpointermove=wheelPick};$('wheel').onpointerup=e=>e.target.onpointermove=null;
+$('val').oninput=e=>{S.v=e.target.value/100;setColor(0,1)};
+$('hexin').onchange=e=>{if(/^#[0-9a-f]{6}$/i.test(e.target.value))setColor(e.target.value.toLowerCase())};
+$('size').oninput=e=>{S.size=+e.target.value;$('sz').textContent=S.size+'px'};$('sz').textContent='2px';
+/* tools */
+function setTool(t){if(T)commitT();S.tool=t;document.querySelectorAll('[data-t]').forEach(b=>b.classList.toggle('on',b.dataset.t==t));stage.style.cursor=t=='hand'?'grab':t=='select'?'pointer':'crosshair'}
+document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>setTool(b.dataset.t));
+const toSheet=e=>{const r=stage.getBoundingClientRect();return[(e.clientX-r.left-S.ox)/S.zoom,(e.clientY-r.top-S.oy)/S.zoom]};
+function cellAt(x,y){if(x<0||y<0||x>=sheet.width||y>=sheet.height)return-1;for(let i=0;i<total();i++){const r=cellRect(i);if(x>=r.x&&x<r.x+r.w&&y>=r.y&&y<r.y+r.h)return i}return-1}
+function pick(x,y){x=Math.floor(x);y=Math.floor(y);if(x<0||y<0||x>=sheet.width||y>=sheet.height)return;const d=sc.getImageData(x,y,1,1).data;if(d[3]){const c=hx([d[0],d[1],d[2]]);setColor(c);if(palMode)addPal(c)}}
+function seg(a,b,p){if($('bin').checked)return segBin(a,b,p);const r=cellRect(S.sel);sc.save();sc.beginPath();sc.rect(r.x,r.y,r.w,r.h);sc.clip();sc.globalCompositeOperation=S.tool=='eraser'?'destination-out':'source-over';
+ sc.strokeStyle=sc.fillStyle=S.color;const w=Math.max(1,S.size*p);sc.lineWidth=w;sc.lineCap='round';sc.beginPath();sc.moveTo(...a);sc.lineTo(...b);sc.stroke();sc.beginPath();sc.arc(b[0],b[1],w/2,0,7);sc.fill();sc.restore();refresh()}
+let drag=null;
+stage.onpointerdown=e=>{if(!has())return;stage.setPointerCapture(e.pointerId);const p=toSheet(e);
+ if(e.button==1||e.button==2||spaceDown||S.tool=='hand'){drag={pan:1,x:e.clientX,y:e.clientY,ox:S.ox,oy:S.oy};return}
+ if(T){tDown(e,p);return}
+ if(S.tool=='select'){const i=cellAt(...p);if(i>=0){S.sel=i;refresh()}return}
+ if(S.tool=='picker'||e.altKey){pick(...p);return}
+ if(S.tool=='bucket'){bucket(...p);return}
+ if(S.tool=='line'||S.tool=='rect'||S.tool=='ellipse'){pushU(S.sel);drag={shape:1,a:p,base:snap(S.sel).d};return}
+ pushU(S.sel);const pr=e.pointerType=='pen'?Math.max(.1,e.pressure*2):1;drag={last:p};seg(p,p,pr)};
+stage.onpointermove=e=>{if(!drag)return;if(drag.t){tMove(e);return}if(drag.shape){const r=cellRect(S.sel);sc.putImageData(drag.base,r.x,r.y);shapeDraw(drag.a,toSheet(e),e.shiftKey);refresh();return}if(drag.pan){S.ox=drag.ox+e.clientX-drag.x;S.oy=drag.oy+e.clientY-drag.y;refresh();return}
+ const p=toSheet(e);seg(drag.last,p,e.pointerType=='pen'?Math.max(.1,e.pressure*2):1);drag.last=p};
+stage.onpointerup=stage.onpointercancel=()=>{drag=null};
+addEventListener('keydown',e=>{if(/INPUT|TEXTAREA/.test(e.target.tagName)&&e.target.type!='range')return;
+ if(e.code=='Space'){spaceDown=true;e.preventDefault();return}
+ if(e.ctrlKey||e.metaKey){if(e.key=='z'){e.preventDefault();e.shiftKey?redo():undo()}if(e.key=='y'){e.preventDefault();redo()}return}
+ const m={v:'select',b:'pen',e:'eraser',i:'picker',h:'hand',g:'bucket',l:'line',u:'rect',c:'ellipse'}[e.key.toLowerCase()];if(m)setTool(m);
+ if(e.key==','||e.key=='.')go(e.key=='.'?1:-1)});
+addEventListener('keyup',e=>{if(e.code=='Space')spaceDown=false});
+function go(d){if(T)commitT();S.sel=(S.sel+d+total())%total();refresh()}$('prev').onclick=()=>go(-1);$('next').onclick=()=>go(1);
+/* grid */
+['cols','rows'].forEach(k=>$(k).onchange=e=>{S[k]=Math.max(1,Math.min(64,+e.target.value||1));e.target.value=S[k];if(S.sel>=total())S.sel=0;refresh()});
+/* load/new */
+function setSheet(w,h){ver++;sheet.width=w;sheet.height=h;U=[];R=[];S.sel=0;fit()}
+function loadImg(file){return new Promise((res,rej)=>{const im=new Image();im.onload=()=>res(im);im.onerror=rej;im.src=URL.createObjectURL(file)})}
+async function loadSheetFile(f){const im=await loadImg(f);setSheet(im.width,im.height);sc.drawImage(im,0,0);$('cw').value=Math.round(im.width/S.cols);$('ch').value=Math.round(im.height/S.rows);st(`読込: ${im.width}×${im.height}`)}
+$('blank').onclick=()=>{const w=Math.max(1,+$('cw').value),h=Math.max(1,+$('ch').value);setSheet(w*S.cols,h*S.rows);st(`新規 ${w*S.cols}×${h*S.rows}`)};
+function putCell(i,src,sx,sy,first){const r=cellRect(i);if(first)sc.clearRect(r.x,r.y,r.w,r.h);sc.save();sc.beginPath();sc.rect(r.x,r.y,r.w,r.h);sc.clip();sc.drawImage(src,sx,sy);sc.restore()}
+function fitCell(i,im){const r=cellRect(i);pushU(i);sc.clearRect(r.x,r.y,r.w,r.h);const k=Math.min(r.w/im.width,r.h/im.height),w=im.width*k,h=im.height*k;sc.imageSmoothingEnabled=k<1;sc.drawImage(im,r.x+(r.w-w)/2,r.y+(r.h-h)/2,w,h);sc.imageSmoothingEnabled=true}
+function flat(ls,o=[]){for(const l of ls||[]){if(l.children)flat(l.children,o);else o.push(l)}return o}
+async function loadPSD(f){const p=agPsd.readPsd(await f.arrayBuffer());const one=$('anim').checked;if(one){if(!has())setSheet(p.width*S.cols,p.height*S.rows)}else if(!has()||sheet.width!==p.width||sheet.height!==p.height){setSheet(p.width,p.height)}
+ const seen=new Set();let n=0;const all=[];for(const l of flat(p.children)){const m=/^\s*(\d+)/.exec(l.name||'');if(!m||l.hidden||!l.canvas)continue;const i=parseInt(m[1],10)-1;if(i<0||i>=total())continue;all.push([i,l])}
+ if(!all.length){st('番号付きレイヤーが見つかりません');return}
+ all.forEach(([i])=>{if(!seen.has(i)){pushU(i);seen.add(i)}});seen.clear();
+ for(const[i,l]of all){const r=cellRect(i);putCell(i,l.canvas,(one?r.x:0)+(l.left||0),(one?r.y:0)+(l.top||0),!seen.has(i));seen.add(i);n++}refresh();st(`PSD: ${seen.size}セル更新`)}
+async function loadZip(f){const z=await JSZip.loadAsync(f);let meta=null;const mf=z.file('meta.json');if(mf)try{meta=JSON.parse(await mf.async('string'))}catch(_){}
+ if(meta){S.cols=meta.cols;S.rows=meta.rows;$('cols').value=S.cols;$('rows').value=S.rows}
+ const names=Object.keys(z.files).filter(n=>/\.(png|jpe?g|webp)$/i.test(n)&&!z.files[n].dir).sort();
+ await importBlobs(await Promise.all(names.map(async n=>({name:n,blob:await z.file(n).async('blob')}))))}
+async function importBlobs(items){items.sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));if(!items.length)return;const ims=await Promise.all(items.map(x=>loadImg(x.blob)));
+ if(!has()){const w=ims[0].width,h=ims[0].height;setSheet(w*S.cols,h*S.rows);$('cw').value=w;$('ch').value=h}
+ let n=0;ims.forEach((im,k)=>{const m=/(\d+)\.\w+$/.exec(items[k].name);const i=m?parseInt(m[1],10)-1:k;if(i>=0&&i<total()){fitCell(i,im);n++}});refresh();st(`連番: ${n}セル更新`)}
+async function handleFiles(fs){fs=[...fs];if(!fs.length)return;try{const f=fs[0],nm=f.name.toLowerCase();
+ if(nm.endsWith('.psd'))await loadPSD(f);else if(nm.endsWith('.zip'))await loadZip(f);
+ else if(fs.length>1||(has()&&/^\D*0*\d+\.\w+$/.test(nm)&&fs.length>1))await importBlobs(fs.map(x=>({name:x.name,blob:x})));
+ else await loadSheetFile(f)}catch(err){st('読込失敗: '+(err.message||err))}}
+$('open').onclick=()=>$('f1').click();$('f1').onchange=e=>{handleFiles(e.target.files);e.target.value=''};
+$('ldfiles').onclick=()=>$('f2').click();$('f2').onchange=async e=>{const fs=[...e.target.files];e.target.value='';if(fs.length==1&&/\.(png|jpe?g|webp)$/i.test(fs[0].name)){await importBlobs([{name:fs[0].name,blob:fs[0]}])}else handleFiles(fs)};
+['dragover','dragenter'].forEach(t=>addEventListener(t,e=>{e.preventDefault();document.body.id='drop'}));
+['dragleave','drop'].forEach(t=>addEventListener(t,e=>{e.preventDefault();document.body.id=''}));
+addEventListener('drop',e=>handleFiles(e.dataTransfer.files));
+/* save */
+let dlc=null;try{window.claude&&window.claude.use('downloads').then(d=>dlc=d).catch(()=>{})}catch(_){}
+function localDl(name,blob){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),10000);st('保存: '+name)}
+async function dl(name,blob){if(dlc){try{await dlc.save({filename:name,data:blob});st('保存: '+name)}catch(e){st('保存: '+(e.code||e.message))}}else localDl(name,blob)}
+const toBlob=c=>new Promise(r=>c.toBlob(r,'image/png'));
+$('sv').onclick=async()=>{if(has())dl('spritesheet.png',await toBlob(sheet))};
+$('csave').onclick=async()=>{if(has())dl(`cell_${pad(S.sel+1)}.png`,await toBlob(cellCanvas(S.sel)))};
+$('svzip').onclick=async()=>{if(!has())return;st('ZIP作成中…');const z=new JSZip();z.file('meta.json',JSON.stringify({cols:S.cols,rows:S.rows,width:sheet.width,height:sheet.height}));
+ for(let i=0;i<total();i++)z.file(pad(i+1)+'.png',await toBlob(cellCanvas(i)));dl('sprites.zip',await z.generateAsync({type:'blob'}))};
+$('svpsd').onclick=()=>{if(!has())return;st('PSD作成中…');if($('anim').checked)return svpsdOne();const cv=document.createElement('canvas');cv.width=sheet.width;cv.height=sheet.height;cv.getContext('2d').drawImage(sheet,0,0);
+ const ch=[];for(let i=0;i<total();i++){const r=cellRect(i);ch.push({name:pad(i+1),left:r.x,top:r.y,canvas:cellCanvas(i)})}
+ const buf=agPsd.writePsd({width:sheet.width,height:sheet.height,children:ch,canvas:cv});dl('spritesheet.psd',new Blob([buf],{type:'image/vnd.adobe.photoshop'}))};
+$('cload').onclick=()=>has()&&$('f3').click();$('f3').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(f){fitCell(S.sel,await loadImg(f));refresh();st('セル差し替え')}};
+/* animation (APNG) */
+function fixedCell(i,cw,ch){const r=cellRect(i),c=document.createElement('canvas');c.width=cw;c.height=ch;const w=Math.min(r.w,cw),h=Math.min(r.h,ch);c.getContext('2d').drawImage(sheet,r.x,r.y,w,h,0,0,w,h);return c}
+function svpsdOne(){const r0=cellRect(0),cw=r0.w,ch=r0.h,L=[];for(let i=0;i<total();i++)L.push({name:pad(i+1),left:0,top:0,canvas:fixedCell(i,cw,ch)});const buf=agPsd.writePsd({width:cw,height:ch,children:L,canvas:fixedCell(0,cw,ch)});dl('frames.psd',new Blob([buf],{type:'image/vnd.adobe.photoshop'}))}
+const crcT=(()=>{const t=[];for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+const crc=b=>{let c=~0;for(const x of b)c=crcT[(c^x)&255]^(c>>>8);return(~c)>>>0};
+const u32=(...a)=>{const o=new Uint8Array(a.length*4),v=new DataView(o.buffer);a.forEach((x,i)=>v.setUint32(i*4,x));return o};
+function chunk(t,d){const o=new Uint8Array(12+d.length),v=new DataView(o.buffer);v.setUint32(0,d.length);for(let i=0;i<4;i++)o[4+i]=t.charCodeAt(i);o.set(d,8);v.setUint32(8+d.length,crc(o.subarray(4,8+d.length)));return o}
+function parsePng(u){const v=new DataView(u.buffer,u.byteOffset);let p=8,ihdr,idat=[];while(p<u.length){const l=v.getUint32(p),t=String.fromCharCode(...u.subarray(p+4,p+8)),d=u.subarray(p+8,p+8+l);if(t=='IHDR')ihdr=d;if(t=='IDAT')idat.push(d);p+=12+l}return{ihdr,idat}}
+async function makeAPNG(fps){const n=total(),r0=cellRect(0),cw=r0.w,ch=r0.h,fr=[];
+ for(let i=0;i<n;i++){const r=cellRect(i),c=document.createElement('canvas');c.width=cw;c.height=ch;c.getContext('2d').drawImage(sheet,r.x,r.y,Math.min(r.w,cw),Math.min(r.h,ch),0,0,Math.min(r.w,cw),Math.min(r.h,ch));fr.push(parsePng(new Uint8Array(await(await toBlob(c)).arrayBuffer())))}
+ const parts=[new Uint8Array([137,80,78,71,13,10,26,10]),chunk('IHDR',fr[0].ihdr),chunk('acTL',u32(n,0))];let seq=0;
+ fr.forEach((f,k)=>{const w=new Uint8Array(26),v=new DataView(w.buffer);v.setUint32(0,seq++);v.setUint32(4,cw);v.setUint32(8,ch);v.setUint16(20,1);v.setUint16(22,fps);parts.push(chunk('fcTL',w));
+  if(k==0)f.idat.forEach(d=>parts.push(chunk('IDAT',d)));else{const len=f.idat.reduce((a,d)=>a+d.length,4),b=new Uint8Array(len);b.set(u32(seq++));let o=4;f.idat.forEach(d=>{b.set(d,o);o+=d.length});parts.push(chunk('fdAT',b))}});
+ parts.push(chunk('IEND',new Uint8Array(0)));return new Blob(parts,{type:'image/png'})}
+async function importAnim(f){if(!window.ImageDecoder){st('このブラウザはアニメ画像の読込に未対応です(Chrome/Edge推奨)');return}
+ const dec=new ImageDecoder({data:f.stream(),type:f.type||'image/png'});await dec.tracks.ready;const n=dec.tracks.selectedTrack.frameCount;
+ const bms=[];let dur=0;for(let i=0;i<n;i++){const{image}=await dec.decode({frameIndex:i});if(!dur&&image.duration)dur=image.duration;bms.push(await createImageBitmap(image));image.close()}
+ if(!has()){if(n>total()){S.rows=Math.ceil(n/S.cols);$('rows').value=S.rows}setSheet(bms[0].width*S.cols,bms[0].height*S.rows);$('cw').value=bms[0].width;$('ch').value=bms[0].height}
+ const m=Math.min(n,total());for(let i=0;i<m;i++)fitCell(i,bms[i]);if(dur)$('fps').value=Math.max(1,Math.round(1e6/dur));refresh();st(`アニメ読込: ${m}/${n}コマ`+(n>m?'(セル不足)':''))}
+/* cell ops */
+$('cc').onclick=()=>{if(has()){clip=cellCanvas(S.sel);st('コピー')}};
+$('cp').onclick=()=>{if(has()&&clip){fitCell(S.sel,clip);refresh()}};
+$('cl').onclick=()=>{if(!has())return;const r=cellRect(S.sel);pushU(S.sel);sc.clearRect(r.x,r.y,r.w,r.h);refresh()};
+function flip(h){if(!has())return;pushU(S.sel);const r=cellRect(S.sel),c=cellCanvas(S.sel);sc.clearRect(r.x,r.y,r.w,r.h);sc.save();sc.translate(r.x+(h?r.w:0),r.y+(h?0:r.h));sc.scale(h?-1:1,h?1:-1);sc.drawImage(c,0,0);sc.restore();refresh()}
+$('fh').onclick=()=>flip(1);$('fv').onclick=()=>flip(0);
+/* preview */
+let pvT=0,pvF=0;(function loop(t){const fps=Math.max(1,+$('fps').value||8);if(has()&&t-pvT>1000/fps){pvT=t;pvF=(pvF+1)%total();const p=$('pv'),c=p.getContext('2d'),r=cellRect(pvF),k=Math.min(p.width/r.w,p.height/r.h);c.clearRect(0,0,p.width,p.height);c.imageSmoothingEnabled=false;c.drawImage(sheet,r.x,r.y,r.w,r.h,(p.width-r.w*k)/2,(p.height-r.h*k)/2,r.w*k,r.h*k)}requestAnimationFrame(loop)})(0);
+/* onion skin */
+let onionOn=false,ver=0,oCache={};
+function tint(i,col){const c=cellCanvas(i),g=c.getContext('2d');g.globalCompositeOperation='source-in';g.fillStyle=col;g.fillRect(0,0,c.width,c.height);return c}
+function drawOnion(qx,qy){if(!onionOn||!has())return;const key=`${S.sel}_${ver}_${S.cols}_${S.rows}`;if(oCache.key!==key)oCache={key,p:S.sel>0?tint(S.sel-1,'#ff2a2a'):null,n:S.sel<total()-1?tint(S.sel+1,'#2a6bff'):null};
+ oc.save();oc.globalAlpha=.4;oc.imageSmoothingEnabled=false;for(const k of['p','n']){const c=oCache[k];if(c)oc.drawImage(c,qx,qy,c.width*S.zoom,c.height*S.zoom)}oc.restore()}
+$('onion').onclick=()=>{onionOn=!onionOn;$('onion').classList.toggle('on',onionOn);refresh()};
+addEventListener('keydown',e=>{if(e.key=='o'&&!e.ctrlKey&&!e.metaKey&&!/INPUT/.test(e.target.tagName))$('onion').click()});
+/* palette */
+let palMode=false,P=[];try{P=JSON.parse(localStorage.getItem('sse_pal')||'null')||[]}catch(_){}
+if(!P.length)P=['#000000','#ffffff','#808080','#c0c0c0','#ff0000','#ff8000','#ffff00','#80ff00','#00c000','#00ffff','#0080ff','#0000ff','#8000ff','#ff00ff','#ff80c0','#804000','#ffd9b3','#400000','#004000','#000040'];
+const savePal=()=>{try{localStorage.setItem('sse_pal',JSON.stringify(P))}catch(_){}};
+function addPal(c){if(!P.includes(c)){P.push(c);savePal();renderPal()}}
+function renderPal(){const sw=$('sw');if(!sw)return;sw.innerHTML='';P.forEach((c,i)=>{const b=document.createElement('button');b.style.cssText=`width:22px;height:22px;padding:0;background:${c};border-radius:3px;${c==S.color?'outline:2px solid var(--ac);outline-offset:1px':''}`;b.title=c+'（右クリックで削除）';b.onclick=()=>setColor(c);b.oncontextmenu=e=>{e.preventDefault();P.splice(i,1);savePal();renderPal()};sw.appendChild(b)})}
+{const tabs=document.createElement('div');tabs.className='row';tabs.style.marginBottom='4px';tabs.innerHTML='<button id="tw" class="on">サークル</button><button id="tp">パレット</button>';$('wheel').before(tabs);
+ const pal=document.createElement('div');pal.id='pal';pal.style.display='none';pal.innerHTML='<div id="sw" style="display:flex;flex-wrap:wrap;gap:3px;margin-bottom:4px"></div><div class="row" style="margin-bottom:4px"><button id="padd">＋現在色を追加</button></div><div style="font-size:11px;opacity:.7;margin-bottom:4px">パレット表示中はスポイトで拾った色を自動で追加。右クリックで削除</div>';$('val').parentElement.before(pal);}
+function setPalMode(m){palMode=m;$('tw').classList.toggle('on',!m);$('tp').classList.toggle('on',m);$('wheel').style.display=m?'none':'block';$('val').style.display=m?'none':'';$('val').previousElementSibling.style.display=m?'none':'';$('pal').style.display=m?'block':'none'}
+$('tw').onclick=()=>setPalMode(false);$('tp').onclick=()=>setPalMode(true);$('padd').onclick=()=>addPal(S.color);
+/* shapes / bucket / arrows */
+function shapeDraw(a,b,sq){const r=cellRect(S.sel);let[x0,y0]=a,[x1,y1]=b;if(sq&&S.tool!='line'){const s=Math.max(Math.abs(x1-x0),Math.abs(y1-y0));x1=x0+(Math.sign(x1-x0)||1)*s;y1=y0+(Math.sign(y1-y0)||1)*s}
+ if($('bin').checked){[x0,y0,x1,y1]=[x0,y0,x1,y1].map(v=>Math.floor(v)+.5);const m=S.size/2+2;binDraw(Math.min(x0,x1)-m,Math.min(y0,y1)-m,Math.max(x0,x1)+m,Math.max(y0,y1)+m,g=>{g.lineWidth=S.size;g.lineCap=g.lineJoin='round';g.beginPath();if(S.tool=='line'){g.moveTo(x0,y0);g.lineTo(x1,y1)}else if(S.tool=='rect')g.rect(Math.min(x0,x1),Math.min(y0,y1),Math.abs(x1-x0),Math.abs(y1-y0));else g.ellipse((x0+x1)/2,(y0+y1)/2,Math.abs(x1-x0)/2,Math.abs(y1-y0)/2,0,0,7);if($('fillsh').checked&&S.tool!='line')g.fill();g.stroke()});return}
+ sc.save();sc.beginPath();sc.rect(r.x,r.y,r.w,r.h);sc.clip();sc.strokeStyle=sc.fillStyle=S.color;sc.lineWidth=S.size;sc.lineCap=sc.lineJoin='round';sc.beginPath();
+ if(S.tool=='line'){sc.moveTo(x0,y0);sc.lineTo(x1,y1)}else if(S.tool=='rect')sc.rect(Math.min(x0,x1),Math.min(y0,y1),Math.abs(x1-x0),Math.abs(y1-y0));else sc.ellipse((x0+x1)/2,(y0+y1)/2,Math.abs(x1-x0)/2,Math.abs(y1-y0)/2,0,0,7);
+ if($('fillsh').checked&&S.tool!='line')sc.fill();sc.stroke();sc.restore()}
+function bucket(px,py){const r=cellRect(S.sel),x=Math.floor(px)-r.x,y=Math.floor(py)-r.y;if(x<0||y<0||x>=r.w||y>=r.h)return;
+ const img=sc.getImageData(r.x,r.y,r.w,r.h),d=img.data,W=r.w,H=r.h,t=+$('tol').value,i0=(y*W+x)*4,tc=[d[i0],d[i0+1],d[i0+2],d[i0+3]],fc=[1,3,5].map(i=>parseInt(S.color.slice(i,i+2),16));
+ if(tc[3]==255&&fc[0]==tc[0]&&fc[1]==tc[1]&&fc[2]==tc[2])return;pushU(S.sel);
+ const m=o=>Math.abs(d[o]-tc[0])+Math.abs(d[o+1]-tc[1])+Math.abs(d[o+2]-tc[2])+Math.abs(d[o+3]-tc[3])<=t*2,seen=new Uint8Array(W*H),stk=[[x,y]];
+ while(stk.length){const[cx,cy]=stk.pop();let l=cx;while(l>=0&&!seen[cy*W+l]&&m((cy*W+l)*4))l--;l++;let up=false,dn=false;
+  for(let k=l;k<W&&!seen[cy*W+k]&&m((cy*W+k)*4);k++){seen[cy*W+k]=1;const o=(cy*W+k)*4;d[o]=fc[0];d[o+1]=fc[1];d[o+2]=fc[2];d[o+3]=255;
+   if(cy>0){const ok=!seen[(cy-1)*W+k]&&m(((cy-1)*W+k)*4);if(ok&&!up){stk.push([k,cy-1]);up=true}else if(!ok)up=false}
+   if(cy<H-1){const ok=!seen[(cy+1)*W+k]&&m(((cy+1)*W+k)*4);if(ok&&!dn){stk.push([k,cy+1]);dn=true}else if(!ok)dn=false}}}
+ sc.putImageData(img,r.x,r.y);refresh()}
+$('size').insertAdjacentHTML('afterend','<div class="row" style="margin-top:4px"><label><input type="checkbox" id="fillsh">図形を塗りつぶす</label><label title="線・図形・消しゴムをアンチエイリアス無し(ドットピクセル)で描く"><input type="checkbox" id="bin">2値(アンチエイリアス無し)</label></div><div class="row"><label>バケツ許容<input id="tol" type="range" min="0" max="128" value="24" style="width:90px"></label></div>');
+$('tools').style.overflowY='auto';
+addEventListener('keydown',e=>{if(e.key!='ArrowLeft'&&e.key!='ArrowRight')return;const t=e.target;if(t.tagName=='TEXTAREA'||(t.tagName=='INPUT'&&/text|number/.test(t.type)))return;e.preventDefault();if(drag)return;go(e.key=='ArrowRight'?1:-1)});
+/* binary (no anti-alias) drawing */
+function binDraw(x0,y0,x1,y1,paint){const r=cellRect(S.sel),bx=Math.max(r.x,Math.floor(x0)),by=Math.max(r.y,Math.floor(y0)),w=Math.min(r.x+r.w,Math.ceil(x1))-bx,h=Math.min(r.y+r.h,Math.ceil(y1))-by;if(w<=0||h<=0)return;
+ const t=binDraw.c||(binDraw.c=document.createElement('canvas'));t.width=w;t.height=h;const g=t.getContext('2d',{willReadFrequently:true});g.translate(-bx,-by);g.fillStyle=g.strokeStyle=S.color;paint(g);
+ g.setTransform(1,0,0,1,0,0);const im=g.getImageData(0,0,w,h),d=im.data;for(let i=3;i<d.length;i+=4)d[i]=d[i]>=100?255:0;g.putImageData(im,0,0);
+ sc.save();sc.globalCompositeOperation=S.tool=='eraser'?'destination-out':'source-over';sc.drawImage(t,bx,by);sc.restore()}
+function segBin(a,b,p){const sn=q=>[Math.floor(q[0])+.5,Math.floor(q[1])+.5];a=sn(a);b=sn(b);const w=Math.max(1,S.size*p),m=w/2+2;
+ binDraw(Math.min(a[0],b[0])-m,Math.min(a[1],b[1])-m,Math.max(a[0],b[0])+m,Math.max(a[1],b[1])+m,g=>{g.lineWidth=w;g.lineCap='round';g.beginPath();g.moveTo(...a);g.lineTo(...b);g.stroke();g.beginPath();g.arc(b[0],b[1],w/2,0,7);g.fill()});refresh()}
+/* transform */
+let T=null;const H8=[[-1,-1],[0,-1],[1,-1],[-1,0],[1,0],[-1,1],[0,1],[1,1]];
+function startT(){if(!has()||T)return;const r=cellRect(S.sel),img=sc.getImageData(r.x,r.y,r.w,r.h),d=img.data;let x0=r.w,y0=r.h,x1=-1,y1=-1;
+ for(let y=0;y<r.h;y++)for(let x=0;x<r.w;x++)if(d[(y*r.w+x)*4+3]){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}
+ if(x1<0){st('セルが空です');return}
+ pushU(S.sel);const w=x1-x0+1,h=y1-y0+1,src=document.createElement('canvas');src.width=w;src.height=h;src.getContext('2d').drawImage(cellCanvas(S.sel),x0,y0,w,h,0,0,w,h);
+ sc.clearRect(r.x,r.y,r.w,r.h);T={src,rot:0,x:r.x+x0,y:r.y+y0,w,h,base:sc.getImageData(r.x,r.y,r.w,r.h),orig:img};$('xfb').style.display='';st('ドラッグ=移動 / 四隅・辺=拡大縮小(Shift=縦横比固定) / Enter=確定 Esc=取消');tRender()}
+ function tRender(){const r=cellRect(S.sel);sc.putImageData(T.base,r.x,r.y);sc.save();sc.beginPath();sc.rect(r.x,r.y,r.w,r.h);sc.clip();sc.imageSmoothingEnabled=$('smooth').checked;sc.translate(T.x+T.w/2,T.y+T.h/2);sc.rotate(T.rot);sc.drawImage(T.src,-T.w/2,-T.h/2,T.w,T.h);sc.restore();refresh()}
+function commitT(){if(!T)return;T=null;$('xfb').style.display='none';st('変形を確定');refresh()}
+function cancelT(){if(!T)return;const r=cellRect(S.sel);sc.putImageData(T.orig,r.x,r.y);U.pop();T=null;$('xfb').style.display='none';st('変形を取消');refresh()}
+function drawT(){if(!T)return;const x=S.ox+T.x*S.zoom,y=S.oy+T.y*S.zoom,w=T.w*S.zoom,h=T.h*S.zoom;oc.save();oc.setLineDash([5,4]);oc.lineWidth=1;oc.strokeStyle='#fff';oc.strokeRect(x+.5,y+.5,w,h);oc.strokeStyle='#000';oc.lineDashOffset=5;oc.strokeRect(x+.5,y+.5,w,h);oc.restore();
+ for(const[hx,hy]of H8){const px=x+(hx+1)/2*w,py=y+(hy+1)/2*h;oc.fillStyle='#fff';oc.strokeStyle='#000';oc.lineWidth=1;oc.fillRect(px-4,py-4,8,8);oc.strokeRect(px-4.5,py-4.5,9,9)}}
+function tDown(e,p){const b=stage.getBoundingClientRect(),sx=e.clientX-b.left,sy=e.clientY-b.top,x=S.ox+T.x*S.zoom,y=S.oy+T.y*S.zoom,w=T.w*S.zoom,h=T.h*S.zoom;let hit=null;
+ for(const[hx,hy]of H8){if(Math.abs(sx-(x+(hx+1)/2*w))<=8&&Math.abs(sy-(y+(hy+1)/2*h))<=8){hit=[hx,hy];break}}
+ if(!hit&&p[0]>=T.x&&p[0]<=T.x+T.w&&p[1]>=T.y&&p[1]<=T.y+T.h)hit=[0,0];
+ if(!hit){commitT();return}drag={t:1,hx:hit[0],hy:hit[1],a:p,o:{x:T.x,y:T.y,w:T.w,h:T.h}}}
+function tMove(e){const p=toSheet(e),dx=p[0]-drag.a[0],dy=p[1]-drag.a[1],o=drag.o,{hx,hy}=drag;let x=o.x,y=o.y,w=o.w,h=o.h;
+ if(!hx&&!hy){x=o.x+dx;y=o.y+dy}else{if(hx==1)w=o.w+dx;if(hx==-1)w=o.w-dx;if(hy==1)h=o.h+dy;if(hy==-1)h=o.h-dy;w=Math.max(1,w);h=Math.max(1,h);
+  if(e.shiftKey&&hx&&hy){const k=Math.max(w/o.w,h/o.h);w=o.w*k;h=o.h*k}
+  if(hx==-1)x=o.x+o.w-w;if(hy==-1)y=o.y+o.h-h}
+ T.x=Math.round(x);T.y=Math.round(y);T.w=Math.max(1,Math.round(w));T.h=Math.max(1,Math.round(h));tRender()}
+$('xf').onclick=startT;$('xok').onclick=commitT;$('xno').onclick=cancelT;$('smooth').onchange=()=>{if(T)tRender()};
+addEventListener('click',e=>{if(T&&e.target.closest&&e.target.closest('button')&&!e.target.closest('#xf,#xok,#xno,#zi,#zo,#fit,#z1,#tw,#tp,#padd,#onion'))commitT()},true);
+addEventListener('keydown',e=>{if(!T)return;if(e.key=='Enter'){e.preventDefault();commitT()}if(e.key=='Escape')cancelT()});
+/* pro look: icons */
+{const ic={select:'<rect x="4.5" y="4.5" width="15" height="15" rx="1.5" stroke-dasharray="3 2.5"/><path d="M10 10l6 2-2.5 1.5L12 16z"/>',pen:'<path d="M4 20l1-4L16 5l3 3L8 19z"/><path d="M14 7l3 3"/>',eraser:'<path d="M7 20h12"/><path d="M5 15l9-9a2 2 0 013 0l2 2a2 2 0 010 3l-8 8H9z"/>',picker:'<path d="M16 4l4 4-3 3-4-4z"/><path d="M13 9l-8 8v3h3l8-8"/>',bucket:'<path d="M5 11l7-7 7 7-6 6a2 2 0 01-3 0z"/><path d="M19 15c1 1.5 1.5 2.5 1.5 3.2a1.5 1.5 0 01-3 0c0-.7.5-1.7 1.5-3.2z"/>',line:'<path d="M5 19L19 5"/><circle cx="5" cy="19" r="1.6"/><circle cx="19" cy="5" r="1.6"/>',rect:'<rect x="5" y="6" width="14" height="12" rx="1"/>',ellipse:'<ellipse cx="12" cy="12" rx="8" ry="6"/>',hand:'<path d="M8 12V6a1.5 1.5 0 013 0v5m0-1V4.5a1.5 1.5 0 013 0V11m0-4a1.5 1.5 0 013 0v7a6 6 0 01-6 6h-1a5 5 0 01-4-2l-3-4a1.5 1.5 0 012-2l2 2"/>',undo:'<path d="M9 8h6a4 4 0 010 8H8"/><path d="M12 5L9 8l3 3"/>',redo:'<path d="M15 8H9a4 4 0 000 8h7"/><path d="M12 5l3 3-3 3"/>'},
+ lb={select:'選択',pen:'鉛筆',eraser:'消しゴム',picker:'スポイト',bucket:'バケツ',line:'直線',rect:'四角',ellipse:'円',hand:'移動'},svg=p=>`<svg class="ic" viewBox="0 0 24 24">${p}</svg>`;
+ document.querySelectorAll('[data-t]').forEach(b=>{const t=b.dataset.t;b.innerHTML=svg(ic[t])+`<span>${lb[t]}</span>`});
+ $('undo').innerHTML=svg(ic.undo)+'<span>戻す</span>';$('redo').innerHTML=svg(ic.redo)+'<span>進む</span>';
+ $('onion').innerHTML=$('onion').querySelector('svg').outerHTML+'<span>前後</span>';
+ $('top').insertAdjacentHTML('afterbegin','<div class="logo"><i></i>SPRITE STUDIO</div><span class="sep"></span>');
+ ['open','sv','ldfiles'].forEach(id=>$(id).insertAdjacentHTML('beforebegin','<span class="sep"></span>'));}
+/* transform v2: rotation (later declarations override the earlier ones) */
+function drawT(){if(!T)return;const z=S.zoom,w=T.w*z,h=T.h*z;oc.save();oc.translate(S.ox+(T.x+T.w/2)*z,S.oy+(T.y+T.h/2)*z);oc.rotate(T.rot);oc.setLineDash([5,4]);oc.lineWidth=1;oc.strokeStyle='#fff';oc.strokeRect(-w/2,-h/2,w,h);oc.strokeStyle='#000';oc.lineDashOffset=5;oc.strokeRect(-w/2,-h/2,w,h);oc.setLineDash([]);
+ oc.beginPath();oc.moveTo(0,-h/2);oc.lineTo(0,-h/2-26);oc.strokeStyle='#fff';oc.stroke();
+ for(const[hx,hy]of H8){const px=hx*w/2,py=hy*h/2;oc.fillStyle='#fff';oc.strokeStyle='#000';oc.fillRect(px-4,py-4,8,8);oc.strokeRect(px-4.5,py-4.5,9,9)}
+ oc.beginPath();oc.arc(0,-h/2-26,6,0,7);oc.fillStyle='#5b9bff';oc.fill();oc.strokeStyle='#fff';oc.lineWidth=1.5;oc.stroke();oc.restore()}
+function tDown(e,p){const z=S.zoom,cx=T.x+T.w/2,cy=T.y+T.h/2,cs=Math.cos(T.rot),sn=Math.sin(T.rot),dx=p[0]-cx,dy=p[1]-cy,lx=dx*cs+dy*sn,ly=-dx*sn+dy*cs;let hit=null;
+ if(Math.abs(lx)*z<=10&&Math.abs(ly+T.h/2+26/z)*z<=10)hit='rot';
+ else{for(const[hx,hy]of H8)if(Math.abs(lx-hx*T.w/2)*z<=8&&Math.abs(ly-hy*T.h/2)*z<=8){hit=[hx,hy];break}
+  if(!hit&&Math.abs(lx)<=T.w/2&&Math.abs(ly)<=T.h/2)hit=[0,0]}
+ if(!hit){commitT();return}
+ drag={t:1,a:p,hx:hit=='rot'?0:hit[0],hy:hit=='rot'?0:hit[1],rot:hit=='rot',o:{x:T.x,y:T.y,w:T.w,h:T.h,rot:T.rot,cx,cy}}}
+function tMove(e){const p=toSheet(e),o=drag.o,{hx,hy}=drag,cs=Math.cos(o.rot),sn=Math.sin(o.rot);
+ if(drag.rot){let a=Math.atan2(p[1]-o.cy,p[0]-o.cx)+Math.PI/2;if(e.shiftKey){const s=Math.PI/12;a=Math.round(a/s)*s}T.rot=a;tRender();return}
+ if(!hx&&!hy){T.x=Math.round(o.x+p[0]-drag.a[0]);T.y=Math.round(o.y+p[1]-drag.a[1]);tRender();return}
+ const dx=p[0]-o.cx,dy=p[1]-o.cy,lx=dx*cs+dy*sn,ly=-dx*sn+dy*cs;let w=o.w,h=o.h,cx=0,cy=0;
+ if(hx)w=Math.max(1,hx*lx+o.w/2);if(hy)h=Math.max(1,hy*ly+o.h/2);
+ if(e.shiftKey&&hx&&hy){const k=Math.max(w/o.w,h/o.h);w=o.w*k;h=o.h*k}
+ if(hx)cx=hx*(w-o.w)/2;if(hy)cy=hy*(h-o.h)/2;
+ const ncx=o.cx+cx*cs-cy*sn,ncy=o.cy+cx*sn+cy*cs;T.w=Math.max(1,Math.round(w));T.h=Math.max(1,Math.round(h));T.x=Math.round(ncx-T.w/2);T.y=Math.round(ncy-T.h/2);tRender()}
+/* right-click pan + touch pinch/pan */
+stage.oncontextmenu=e=>e.preventDefault();
+{const ptrs=new Map();let g=null;const pts=()=>[...ptrs.values()],mid=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2],dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])||1;
+ stage.addEventListener('pointerdown',e=>{if(e.pointerType!='touch')return;ptrs.set(e.pointerId,[e.clientX,e.clientY]);
+  if(ptrs.size==2){if(drag&&!drag.t&&!drag.pan)undo();drag={gesture:1};const[a,b]=pts(),r=stage.getBoundingClientRect(),c=mid(a,b);g={d:dist(a,b),z:S.zoom,qx:(c[0]-r.left-S.ox)/S.zoom,qy:(c[1]-r.top-S.oy)/S.zoom};e.stopImmediatePropagation()}
+  else if(ptrs.size>2)e.stopImmediatePropagation()},true);
+ stage.addEventListener('pointermove',e=>{if(e.pointerType!='touch'||!ptrs.has(e.pointerId))return;ptrs.set(e.pointerId,[e.clientX,e.clientY]);
+  if(ptrs.size>=2){e.stopImmediatePropagation();if(!g)return;const[a,b]=pts(),r=stage.getBoundingClientRect(),c=mid(a,b),z=Math.max(.05,Math.min(64,g.z*dist(a,b)/g.d));S.zoom=z;S.ox=c[0]-r.left-g.qx*z;S.oy=c[1]-r.top-g.qy*z;refresh()}},true);
+ const up=e=>{if(e.pointerType!='touch')return;ptrs.delete(e.pointerId);if(g&&ptrs.size<2){g=null;drag=null}};
+ stage.addEventListener('pointerup',up,true);stage.addEventListener('pointercancel',up,true);}
+setTool('pen');setColor('#000000');draw();
+</script>
+</body></html>
